@@ -115,6 +115,7 @@ void main() {
   float mus = dot(N, L), muv = max(dot(N, V), 0.0);
   // clouds: where the line of sight crosses their layer, and the shadow they cast along the sunlight
   float cloud = cloudAt(vUv + uvShift((V - N * muv) * CLOUD_H / max(muv, 0.06), E, Nn, cosLat));
+  cloud *= smoothstep(CLOUD_H * 0.3, CLOUD_H * 1.6, aCamH); // from under the clouds they are overhead, not on the ground (their shadows stay)
   float shadow = cloudAt(vUv + uvShift((L - N * mus) * CLOUD_H / max(mus, 0.06), E, Nn, cosLat)) * smoothstep(-0.02, 0.08, mus);
   // light on the ground: the Sun through the air, and the sky
   vec3 sun = aSunlight(aRg, mus) * (aSunE / PI) * (1.0 - 0.8 * shadow);
