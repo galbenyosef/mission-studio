@@ -240,11 +240,36 @@ function solarWing(len, width, panels, color = '#1b2a4a') {
   const boom = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.08), mat('#9aa0a6', 'metal')); boom.position.x = len / 2; g.add(boom);
   return g;
 }
+// Orion as flown on Artemis: the crew module's back shell of tiles under silver reflective tape, its four windows and the
+// side hatch with its own, the thruster ports, the umbilical, and the blunt Avcoat heat shield with its shoulder; the
+// European Service Module's white radiator panels on grey blanket, the crew module adapter, the thruster pods, the
+// eight auxiliary engines round the main one, and the four wings in an X. From NASA's and ESA's published dimensions
+// (5.02 m across, 3.3 m tall; service module 4.1 m across, wings 7 m); the finish is approximate. No emblems or lettering.
+function orionSkinMat() {
+  return lnMat('orion-cm', () => {
+    const t = skinTex(2048, 1024, (g, w, h) => {
+      g.fillStyle = '#aeb3ba'; g.fillRect(0, 0, w, h);
+      lnSeed = 61; const rows = 15; // the tiles, row on row, each taped panel a shade of its own
+      for (let r = 0; r < rows; r++) { const n = 64, off = (r % 2) * 0.5; for (let c = 0; c < n; c++) { const v = 150 + Math.floor(lnRnd() * 60); g.fillStyle = `rgb(${v},${v + 3},${v + 8})`; g.fillRect(((c + off) / n) * w + 1, (r / rows) * h + 1, w / n - 2, h / rows - 2); } }
+      g.fillStyle = '#c3c7cc'; g.fillRect(0, 0, w, 0.09 * h); g.fillStyle = 'rgba(40,42,46,0.6)'; g.fillRect(0, 0.09 * h - 2, w, 3); // the forward bay cover (the top of the cone)
+      const rr = (x, y, bw, bh, rad) => { g.beginPath(); g.roundRect(x - bw / 2, y - bh / 2, bw, bh, rad); };
+      const win = (u, v, bw, bh) => { for (const du of [0, 1, -1]) { const x = (u + du) * w, y = v * h; g.fillStyle = '#3a3d42'; rr(x, y, bw * w + 14, bh * h + 14, 12); g.fill(); g.fillStyle = '#05070a'; rr(x, y, bw * w, bh * h, 8); g.fill(); } };
+      win(0.5 - 0.034, 0.3, 0.03, 0.12); win(0.5 + 0.034, 0.3, 0.03, 0.12); win(0.5 - 0.115, 0.5, 0.036, 0.1); win(0.5 + 0.115, 0.5, 0.036, 0.1); // two looking forward for docking, two to the sides
+      g.strokeStyle = 'rgba(30,32,36,0.8)'; g.lineWidth = 5; rr(0.76 * w, 0.52 * h, 0.085 * w, 0.4 * h, 30); g.stroke(); win(0.76, 0.46, 0.02, 0.06); // the side hatch and its window
+      g.fillStyle = '#17181b'; for (let q = 0; q < 4; q++) { const u = 0.125 + q * 0.25; for (const d of [-0.012, 0.012]) { g.beginPath(); g.ellipse((u + d) * w, 0.86 * h, 0.006 * w, 0.03 * h, 0, 0, TAU); g.fill(); } } // thruster ports low on the shell
+      for (const u of [0.31, 0.69]) { g.beginPath(); g.ellipse(u * w, 0.2 * h, 0.006 * w, 0.028 * h, 0, 0, TAU); g.fill(); }
+      g.fillStyle = '#4a4d52'; g.fillRect(0.02 * w, 0.78 * h, 0.05 * w, 0.12 * h); g.fillRect(0.94 * w, 0.78 * h, 0.03 * w, 0.12 * h); // the umbilical plate, away from the windows
+    });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.38, metalness: 0.62 });
+  });
+}
 function orionCM(withLAS) {
-  const g = new THREE.Group();
-  const cm = cyl(2.51, 0.75, 3.3, mat('#b7bcc2', 'metal')); g.add(cm);
-  const hs = cyl(2.52, 2.51, 0.2, mat('#5a3b22', 'dark')); hs.position.y = -0.2; g.add(hs);
-  const win = box(0.35, 0.3, 0.05, mat('#0a0c10', 'glass')); win.position.set(0, 1.6, 1.62); g.add(win);
+  const g = new THREE.Group(), R0 = 2.51, av = mat('#6f5c49', 'dark');
+  const hs = []; for (let i = 0; i <= 10; i++) { const r = 2.47 * i / 10; hs.push([r, -0.52 + (6.0 - Math.sqrt(36 - r * r))]); } // the blunt heat shield: part of a 6 m sphere
+  hs.push([R0, 0.04], [R0, 0.14]); g.add(lathe(hs, av));
+  const shell = lathe([[R0, 0.14], [2.47, 0.22], [0.98, 2.62], [0.8, 3.0]], orionSkinMat(), 64); shell.rotation.y = Math.PI; g.add(shell); // 32.5° from the axis
+  g.add(lathe([[0.8, 3.0], [0.74, 3.1], [0.5, 3.16], [0, 3.17]], mat('#b9bec4', 'metal')));
+  const ring = cyl(0.58, 0.58, 0.14, mat('#3b3e43', 'metal'), 32); ring.position.y = 3.16; g.add(ring); // the docking hatch's ring
   if (withLAS) {
     const fair = cyl(2.6, 0.7, 3.9, mat('#ecebe6')); fair.position.y = -0.1; g.add(fair);
     const tower = cyl(0.45, 0.45, 9.0, mat('#ecebe6')); tower.position.y = 3.8; g.add(tower);
@@ -253,11 +278,25 @@ function orionCM(withLAS) {
   }
   g.userData.len = withLAS ? 14.4 : 3.5; g.userData.r = 2.51; return g;
 }
+function orionESMMat() {
+  return lnMat('orion-esm', () => {
+    const t = skinTex(2048, 1024, (g, w, h) => {
+      g.fillStyle = '#b9b7b0'; g.fillRect(0, 0, w, h);
+      lnSeed = 67; for (let i = 0; i < 1400; i++) { g.fillStyle = lnRnd() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(70,70,64,0.08)'; g.fillRect(lnRnd() * w, lnRnd() * h, 6 + lnRnd() * 40, 4 + lnRnd() * 24); } // the blanket's creases
+      for (let q = 0; q < 6; q++) { const x = (q + 0.08) / 6 * w, bw = 0.84 / 6 * w; g.fillStyle = '#f1f0eb'; g.fillRect(x, 0.2 * h, bw, 0.62 * h); g.strokeStyle = 'rgba(60,60,56,0.5)'; g.lineWidth = 3; g.strokeRect(x, 0.2 * h, bw, 0.62 * h); g.fillStyle = 'rgba(0,0,0,0.07)'; for (let y = 0.2; y < 0.82; y += 0.062) g.fillRect(x, y * h, bw, 2); } // six radiator panels round the module
+      g.fillStyle = '#8f9196'; g.fillRect(0, 0, w, 0.07 * h); g.fillRect(0, 0.93 * h, w, 0.07 * h);
+    });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.1 });
+  });
+}
 function orionESM(folded) {
-  const g = new THREE.Group();
-  const body = cyl(2.05, 2.05, 4.0, mat('#e9e7e2', 'paint')); g.add(body);
-  const top = cyl(2.05, 2.5, 0.6, mat('#d6d6d0', 'paint')); top.position.y = 4.0; g.add(top);
+  const g = new THREE.Group(), dk = mat('#3a3d42', 'metal');
+  const body = cyl(2.05, 2.05, 4.0, orionESMMat(), 48, true); g.add(body);
+  const top = cyl(2.05, 2.5, 0.6, mat('#e4e2dc', 'paint'), 48); top.position.y = 4.0; g.add(top); // the crew module adapter, flaring to the capsule
+  const aft = new THREE.Mesh(new THREE.CircleGeometry(2.03, 48), mat('#8d7440', 'foil')); aft.rotation.x = Math.PI / 2; aft.position.y = 0; g.add(aft); // the aft bulkhead in its foil
   if (!folded) for (let k = 0; k < 4; k++) { const w = solarWing(7.0, 2.0, 3); const a = k * Math.PI / 2 + Math.PI / 4; w.position.set(Math.cos(a) * 2.05, 1.2, Math.sin(a) * 2.05); w.rotation.y = -a; w.rotation.z = -0.35; g.add(w); }
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.26, p = box(0.34, 0.5, 0.5, dk); p.position.set(Math.cos(a) * 2.12, 0.15 + (k % 2) * 3.2, Math.sin(a) * 2.12); p.rotation.y = -a; g.add(p); } // six pods of attitude jets, low and high by turns
+  for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, n = bell(0.36, 0.12); n.position.set(Math.cos(a) * 1.5, -0.36, Math.sin(a) * 1.5); g.add(n); } // the eight auxiliary engines
   const b = bell(1.9, 0.6); b.position.y = -1.9; g.add(b);
   g.userData.len = 4.6; g.userData.engineY = -1.9; g.userData.engineR = 0.6; return g;
 }
