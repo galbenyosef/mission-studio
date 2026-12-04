@@ -84,6 +84,23 @@ ${GLSL_DETAIL}
 ${GLSL_ATMOS}
 ${GLSL_RELIEF}
 const float CLOUD_H = 6.0; // km
+// the slopes (east, north) of the sea round a site, p km from it: wave trains from a long swell down to ripples, each
+// running at its own speed (deep water: ω² = g k) roughly down the wind, over two drifting layers of irregular chop so
+// the trains do not read as stripes; a train fades out where its waves become smaller than a pixel
+uniform float uSeaT;
+vec2 seaTrain(vec2 m, float a, float lam, float ka, float dist) {
+  float k = 6.2832 / lam, f = 1.0 - smoothstep(lam * 0.25, lam * 0.9, dist); if (f <= 0.0) return vec2(0.0);
+  vec2 dir = vec2(cos(a), sin(a)); return dir * (ka * f * cos(dot(dir, m) * k - sqrt(9.81 * k) * uSeaT + a * 7.0));
+}
+vec2 seaSlope(vec2 p, float dist) {
+  vec2 m = p * 1000.0; m += 3.0 * vec2(sin(m.y * 0.031 + 1.3), sin(m.x * 0.027));
+  vec2 s = seaTrain(m, 0.30, 74.0, 0.045, dist) + seaTrain(m, -0.25, 41.0, 0.05, dist) + seaTrain(m, 0.75, 19.0, 0.06, dist) + seaTrain(m, -0.6, 8.3, 0.07, dist)
+    + seaTrain(m, 1.1, 3.7, 0.08, dist) + seaTrain(m, -1.0, 1.6, 0.08, dist) + seaTrain(m, 0.2, 0.71, 0.07, dist) + seaTrain(m, 1.9, 0.31, 0.06, dist);
+  const mat2 ROT = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+  s += (texture2D(tSlope, m / 31.0 + uSeaT * vec2(0.021, 0.008)).rg * 2.0 - 1.0) * 1.0 * (1.0 - smoothstep(2.0, 8.0, dist));
+  s += ((texture2D(tSlope, ROT * m / 6.3 - uSeaT * vec2(0.05, 0.03)).rg * 2.0 - 1.0) * ROT) * 0.9 * (1.0 - smoothstep(0.4, 1.6, dist));
+  return s;
+}
 // a horizontal displacement on the ground (km, world axes) in texture coordinates
 vec2 uvShift(vec3 dv, vec3 E, vec3 Nn, float cosLat) { return vec2(dot(dv, E) / (2.0 * PI * aRg * max(cosLat, 0.05)), dot(dv, Nn) / (PI * aRg)); }
 float cloudAt(vec2 uv) { return smoothstep(0.1, 0.92, texture2D(tClouds, uv).r); }
@@ -107,11 +124,22 @@ void main() {
   vec3 col = alb * (sun * max(dot(Nb, L), 0.0) + sky);
   // the sea: glint off wind-ruffled water (Cox–Munk slopes, ~6 m/s wind), the sky's reflection, both rising towards
   // grazing angles (Fresnel)
-  vec3 H = normalize(L + V); float nh = max(dot(N, H), 1e-3), vh = max(dot(V, H), 0.0);
-  const float S2 = 0.035;
+  // Close to a site on the water (a splashdown) the waves themselves are drawn: their slopes tilt the normal, so each
+  // face reflects more or less of the sky and the glint breaks into moving sparkles; the statistical roughness shrinks
+  // to what the drawn waves leave out, and the steepest crests carry a little foam.
+  vec3 Ns = N; float seaNear = 0.0, foam = 0.0;
+  if (ocean > 0.5 && vCap > 0.5 && uSiteOn > 0.5) {
+    seaNear = 1.0 - smoothstep(1.0, 5.0, dist);
+    if (seaNear > 0.0) { vec2 ws = seaSlope(gLocal, dist) * seaNear; Ns = normalize(N - E * ws.x - Nn * ws.y); foam = smoothstep(0.44, 0.6, length(ws)) * 0.45; }
+  }
+  float muvS = max(dot(Ns, V), 0.0);
+  vec3 H = normalize(L + V); float nh = max(dot(Ns, H), 1e-3), vh = max(dot(V, H), 0.0);
+  float S2 = mix(0.035, 0.008, seaNear);
   float D = exp(-(1.0 - nh * nh) / (nh * nh * S2)) / (PI * S2 * nh * nh * nh * nh);
-  float F = 0.02 + 0.98 * pow(1.0 - vh, 5.0), Fv = 0.02 + 0.98 * pow(1.0 - muv, 5.0);
-  vec3 sea = col * (1.0 - Fv) + sun * PI * F * D / (4.0 * max(muv, 0.05)) + sky * Fv;
+  float F = 0.02 + 0.98 * pow(1.0 - vh, 5.0), Fv = 0.02 + 0.98 * pow(1.0 - muvS, 5.0);
+  vec3 body = mix(col, vec3(0.010, 0.040, 0.075) * (sun * max(mus, 0.0) + sky) * 2.2, seaNear * 0.7); // (the open sea's own blue, seen from just above it)
+  vec3 sea = body * (1.0 - Fv) + sun * PI * F * min(D, 60.0) / (4.0 * max(muv, 0.05)) + sky * Fv * mix(1.0, 0.75, seaNear);
+  sea = mix(sea, 0.75 * (sun * max(mus, 0.0) + sky), foam);
   col = mix(col, sea, ocean);
   // the cloud tops CLOUD_H up see the Sun a little longer than the ground below
   float rc = aRg + CLOUD_H, muhc = -sqrt(max(1.0 - aRg * aRg / (rc * rc), 0.0));
@@ -373,7 +401,7 @@ function initScene() {
   R.envRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType }); R.envCam = new THREE.CubeCamera(0.5, 50, R.envRT); R.envScene.add(R.envCam);
   R.pmrem = new THREE.PMREMGenerator(renderer); R.envN = 0; R.envPM = null;
   R.loader = new THREE.TextureLoader();
-  R.slopeTex = makeSlopeTexture(170, 1, 11); R.slopeTexMars = makeSlopeTexture(40, 0.6, 23);
+  R.slopeTex = makeSlopeTexture(170, 1, 11); R.slopeTexMars = makeSlopeTexture(40, 0.6, 23); R.slopeTexSea = makeSlopeTexture(0, 0, 37);
   R.detailTex = makeDetailTexture(); R.detailTexEarth = makeDetailTexture(false); // (Earth's ground without the craters, which from a few kilometres up read as cloud shadows)
   buildStars();
   buildBodies();
@@ -480,7 +508,7 @@ function bodyMaterial(name) {
     // earth_aux: R the sea, G and B the slopes east and north (128 + slope·1000), drawn 5× steeper
     const m = new THREE.ShaderMaterial({ vertexShader: GLSL_V, fragmentShader: GLSL_EARTH_F, uniforms: { tDay: { value: loadTex('earth_day.jpg') }, tNight: { value: loadTex('earth_night.jpg', false, true) },
       tClouds: { value: loadTex('earth_clouds.jpg', false, true) }, tAux: { value: loadTex('earth_aux.jpg', false) }, uSlopeK: { value: 1000 }, uRelief: { value: 5 }, uReliefNear: { value: new THREE.Vector2(20, 120) }, uPole: { value: new THREE.Vector3(0, 0, 1) },
-      uSunDir: sunU, uLights: { value: 1 }, uFill: { value: new THREE.Vector3(0, 0, 0) }, tDetail: { value: R.detailTexEarth }, uDetailAmp: { value: 0.5 }, uBump: { value: 0 }, uDetailRep: { value: new THREE.Vector2(512, 256) },
+      uSunDir: sunU, uLights: { value: 1 }, uFill: { value: new THREE.Vector3(0, 0, 0) }, tDetail: { value: R.detailTexEarth }, uDetailAmp: { value: 0.5 }, uBump: { value: 0 }, tSlope: { value: R.slopeTexSea }, uSeaT: { value: 0 }, uSiteV: { value: new THREE.Vector3() }, uSiteEV: { value: new THREE.Vector3(1, 0, 0) }, uSiteNV: { value: new THREE.Vector3(0, 1, 0) }, uProjInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uSiteOn: { value: 0 }, uDetailRep: { value: new THREE.Vector2(512, 256) },
       ...capUniforms(), ...atmosUniforms('earth') } });
     const big = f => [{ file: f, near: 25, far: 60, big: true }];
     texLOD('earth', m.uniforms.tDay, big('earth_day_8k.jpg'), true, false); texLOD('earth', m.uniforms.tClouds, big('earth_clouds_8k.jpg'), false, true); texLOD('earth', m.uniforms.tNight, big('earth_night_8k.jpg'), false, true);

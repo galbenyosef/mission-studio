@@ -286,6 +286,7 @@ function updateCraft(c, t, camPos) {
     }
     c.chuteKey = chKey;
   }
+  if (c.chute) c.chute.visible = !(s.surface && !s.pad); // cut loose at touchdown
   updatePlasma(c, s, t, model, !!ch);
 }
 // the shock layer and wake of an entry (makePlasma), and the light it throws on the vehicle
@@ -485,6 +486,7 @@ function addCap(body, lat, lon, ang, elev = 0) {
       U.uSiteEV.value.set(-so, 0, -co).transformDirection(_capM); U.uSiteNV.value.set(-sl * co, cl, sl * so).transformDirection(_capM);
       U.uProjInv.value.copy(cam.projectionMatrixInverse);
       const rt = rn.getRenderTarget(); if (rt) U.uRes.value.set(rt.width, rt.height); else rn.getDrawingBufferSize(U.uRes.value);
+      if (U.uSeaT) U.uSeaT.value = ((MV.tNow % 3600) + 3600) % 3600; // the sea's waves keep mission time
       U.uSiteOn.value = U.uSiteV.value.length() < 60 ? 1 : 0; b.mat.uniformsNeedUpdate = true;
     };
   }
