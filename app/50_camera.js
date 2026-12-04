@@ -210,7 +210,10 @@ function setPose(pose) {
 const DIR = { key: '', since: 0, blend: null, offAz: 0, offEl: 0, zoomK: 1, lensUser: null, lastT: null, dist: null, prm: null, shot: null };
 function activeCraft(t) {
   const L = craftById('lander'); if (L && L.s && t >= L.o.t0 + 1 && t <= L.o.t1 - 1) return L;
-  return craftById('ship');
+  const S = craftById('ship'); if (!S || t <= S.o.t1) return S;
+  // the primary craft's flight is over (its samples went on to another craft, as on a sample return): the craft that carries the mission on
+  let best = null; for (const c of MV.crafts) { if (/^debris|^upper$|^sm$/.test(c.o.id) || c.o.model === 'stage') continue; if (t >= c.o.t0 && t <= c.o.t1 && (!best || c.o.t1 > best.o.t1)) best = c; }
+  return best || S;
 }
 function domRaw(P, t) {
   const d = b => vnorm(vsub(P, planetHelio(b, t).r));
@@ -251,7 +254,9 @@ function directorShot(c, t) {
     // the camera looks at the engines, so the vehicle stands above the centre of the frame: back off far enough on wide screens to keep its nose below the top bar
     const B = screenBand(), p1 = R.height / 2 - (B.top + (B.bot - B.top) * 0.04);
     if (p1 > 20) dist = Math.max(dist, standingHeight(c, L) * (Math.cos(el) * R.pxPerRad / p1 + Math.sin(el)));
-    return { key: 'ascent', mode: 'chase', az: 200 * DEG, el, dist, lens: 35, label: 'Ascent', blend: 4500 };
+    // (behind and to one side; further round to the side as the air thins and the exhaust spreads into a wide cone, which
+    // from inside is a flat sheet of colour across the sky)
+    return { key: 'ascent', mode: 'chase', az: (200 + 45 * smoothstep((alt - 45) / 70)) * DEG, el, dist, lens: 35, label: 'Ascent', blend: 4500 };
   }
   if (isShuttle(md)) { const sh = shuttleShot(c, t, s, ex, cfgL, L); if (sh) return sh; }
   if (ex.chute) return { key: 'chute', mode: 'chase', az: 120 * DEG, el: -8 * DEG, dist: Math.max(L * 25, 0.09), lens: 35, drift: 0.05, label: 'Parachutes' };
@@ -265,6 +270,8 @@ function directorShot(c, t) {
   // coasting: craft in the foreground, the body it is heading for (or orbiting) behind it
   let look = null;
   if (body !== 'sun') { const vr = vdot(vunit(c.rD), c.vD); if (vr < 0 || alt < 3 * R0) look = body; }
+  // (a flyby is flown on the Sun's conic even at closest approach: a planet or the Moon within 25 radii is what to look at)
+  if (!look && c.P) for (const b of ['mars', 'earth', 'moon']) { if (b === body) continue; const pb = targetPos('body:' + b, t); if (pb && vnorm(vsub(pb, c.P)) < 25 * surfaceRadius(b)) { look = b; break; } }
   if (!look) look = nextDestination(md, t, body) || (body !== 'sun' ? body : 'earth');
   // Far out, where that body is small (under a degree and a half across), there is nothing to put behind the craft: it is shown
   // by itself, in the middle, from the side the Sun lights (Webb from past its sunshield's edge, where the mirror is)
