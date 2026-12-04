@@ -12,6 +12,7 @@ function clearMissionView() {
   for (const c of MV.crafts) { contrailDispose(c); R.scene.remove(c.node); disposeTree(c.node); c.label && c.label.remove(); if (c.shadow) { R.scene.remove(c.shadow); c.shadow.geometry.dispose(); c.shadow.material.dispose(); } }
   if (MV.tracks) { MV.tracks.parent && MV.tracks.parent.remove(MV.tracks); MV.tracks.geometry.dispose(); MV.tracks.material.dispose(); MV.tracks = null; }
   for (const tr of MV.trails) tr.dispose();
+  disposeRocks();
   for (const cp of MV.caps) { cp.parent && cp.parent.remove(cp); cp.geometry.dispose(); }
   if (MV.pad) { R.scene.remove(MV.pad); disposeTree(MV.pad); MV.pad = null; }
   disposeExhaust(); disposeRunway(); disposeTerrain();
@@ -469,12 +470,24 @@ function capGeometry(lat, lon, ang, seg, Rb, elev = 0) {
   g.userData.center = C; g.userData.grid = { phiStart: (lon - dl + 180) * DEG, phiLength: 2 * dl * DEG, thetaStart: (90 - lat - ang) * DEG, thetaLength: 2 * ang * DEG, seg };
   return g;
 }
+const _capM = new THREE.Matrix4();
 function addCap(body, lat, lon, ang, elev = 0) {
   const b = R.bodies[body]; if (!b) return;
   if (MV.capInfo.some(c => c.body === body && Math.abs(c.lat - lat) < 0.5 && Math.abs(c.lon - lon) < 0.5)) return;
   const g = capGeometry(lat, lon, ang, 128, b.R, elev); const mesh = new THREE.Mesh(g, b.mat); mesh.renderOrder = 1;
   const C = g.userData.center; mesh.position.set(C[0], C[1], C[2]);
   b.mesh.add(mesh); MV.caps.push(mesh);
+  if (b.mat.uniforms.uSiteV) { // the site in view space, for the ground's own relief (GLSL_DETAIL, app/20_scene.js)
+    const cl = Math.cos(lat * DEG), sl = Math.sin(lat * DEG), co = Math.cos(lon * DEG), so = Math.sin(lon * DEG);
+    mesh.onBeforeRender = (rn, sc, cam) => {
+      const U = b.mat.uniforms, e = _capM.multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld).elements;
+      U.uSiteV.value.set(e[12], e[13], e[14]);
+      U.uSiteEV.value.set(-so, 0, -co).transformDirection(_capM); U.uSiteNV.value.set(-sl * co, cl, sl * so).transformDirection(_capM);
+      U.uProjInv.value.copy(cam.projectionMatrixInverse);
+      const rt = rn.getRenderTarget(); if (rt) U.uRes.value.set(rt.width, rt.height); else rn.getDrawingBufferSize(U.uRes.value);
+      U.uSiteOn.value = U.uSiteV.value.length() < 60 ? 1 : 0; b.mat.uniformsNeedUpdate = true;
+    };
+  }
   const n = MV.capInfo.filter(c => c.body === body).length;
   if (n < 4) { const cl = Math.cos(lat * DEG); b.mat.uniforms.uCapDir.value[n].set(cl * Math.cos(lon * DEG), Math.sin(lat * DEG), -cl * Math.sin(lon * DEG)); b.mat.uniforms.uCapCos.value[n] = Math.cos(ang * 0.985 * DEG); }
   MV.capInfo.push({ body, lat, lon, ang, elev, mesh });

@@ -17,15 +17,40 @@ const GLSL_DETAIL = `
 uniform sampler2D tDetail; uniform float uDetailAmp; uniform vec2 uDetailRep;
 varying vec2 vLocal; varying float vCap; varying vec3 vObj;
 uniform vec3 uCapDir[4]; uniform float uCapCos[4];
-void capHoles() { if (vCap < 0.5) { for (int i = 0; i < 4; i++) { if (dot(vObj, uCapDir[i]) > uCapCos[i]) discard; } } }
+// Where a point of a ground patch lies, km east and north of its site. Interpolated across the patch's kilometre-wide
+// triangles (vLocal) it is out by decimetres next to the camera, which smears any fine texture into streaks; so near a
+// site it is worked out for the pixel itself: the pixel's ray (uProjInv) at its exact depth (gl_FragCoord.w), measured
+// from the site in view space (uSiteV, with its east and north there).
+vec2 gLocal; uniform vec3 uSiteV, uSiteEV, uSiteNV; uniform mat4 uProjInv; uniform vec2 uRes; uniform float uSiteOn;
+void siteLocal() {
+  if (vCap < 0.5 || uSiteOn < 0.5) return;
+  vec4 v = uProjInv * vec4(gl_FragCoord.xy / uRes * 2.0 - 1.0, -1.0, 1.0); vec3 Pv = v.xyz / v.z * (-1.0 / gl_FragCoord.w) - uSiteV;
+  gLocal = vec2(dot(Pv, uSiteEV), dot(Pv, uSiteNV));
+}
+void capHoles() { gLocal = vLocal; siteLocal(); if (vCap < 0.5) { for (int i = 0; i < 4; i++) { if (dot(vObj, uCapDir[i]) > uCapCos[i]) discard; } } }
 float detailAt(vec2 uv, float dist) {
   float w1 = 1.0 - smoothstep(150.0, 900.0, dist), w2 = 1.0 - smoothstep(30.0, 220.0, dist), w3 = 1.0 - smoothstep(1.5, 12.0, dist), w4 = 1.0 - smoothstep(0.08, 0.7, dist);
   float d = 0.0;
   if (w1 > 0.0) d += (texture2D(tDetail, uv * uDetailRep).r - 0.5) * w1;
   if (w2 > 0.0) d += (texture2D(tDetail, uv * uDetailRep * 17.0).r - 0.5) * w2;
-  if (w3 > 0.0) d += (texture2D(tDetail, vLocal / 0.075).r - 0.5) * w3;
-  if (w4 > 0.0) d += (texture2D(tDetail, vLocal / 0.0045).r - 0.5) * w4 * 0.8;
+  if (w3 > 0.0) d += (texture2D(tDetail, gLocal / 0.075).r - 0.5) * w3;
+  if (w4 > 0.0) d += (texture2D(tDetail, gLocal / 0.0045).r - 0.5) * w4 * 0.8;
   return 1.0 + d * uDetailAmp;
+}
+// Round a landing site the ground has relief of its own (tSlope: the slopes of a field of gentle swells and craters, east
+// and north, in R and G), read at four scales from a 90 m tile down to 80 cm, two of them turned so the tiles do not
+// line up and repeat. The slopes tilt the normal: craters, hummocks and grain are lit by the Sun and shaded away from it.
+uniform sampler2D tSlope; uniform float uBump;
+vec2 groundSlope(float dist) {
+  if (vCap < 0.5 || uBump <= 0.0) return vec2(0.0);
+  const mat2 ROT = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+  float w1 = 1.0 - smoothstep(2.0, 14.0, dist), w2 = 1.0 - smoothstep(0.5, 3.5, dist), w3 = 1.0 - smoothstep(0.12, 0.9, dist), w4 = 1.0 - smoothstep(0.015, 0.08, dist);
+  vec2 s = vec2(0.0);
+  if (w1 > 0.0) s += (texture2D(tSlope, gLocal / 0.09).rg * 2.0 - 1.0) * w1 * 0.8;
+  if (w2 > 0.0) s += ((texture2D(tSlope, ROT * gLocal / 0.0137).rg * 2.0 - 1.0) * ROT) * w2 * 0.65;
+  if (w3 > 0.0) s += (texture2D(tSlope, gLocal / 0.0041 + 0.37).rg * 2.0 - 1.0) * w3 * 0.5;
+  if (w4 > 0.0) s += ((texture2D(tSlope, ROT * gLocal / 0.0008 + 0.61).rg * 2.0 - 1.0) * ROT) * w4 * 0.4;
+  return s * uBump;
 }`;
 const GLSL_V = `
 #include <common>
@@ -134,6 +159,7 @@ void main() {
   float dist = length(cameraPosition - vP);
   vec3 Nb = uHasAux > 0.5 ? reliefNormal(N, texture2D(tAux, vUv).rgb, dist, E, Nn, cosLat) : N;
   float mus = dot(N, L);
+  { vec2 gs = groundSlope(dist); if (gs != vec2(0.0)) { vec3 Eg = cross(uPole, N); Eg /= max(length(Eg), 1e-5); Nb = normalize(Nb - Eg * gs.x - cross(N, Eg) * gs.y); } }
   float mu0 = max(dot(Nb, L), 0.0) * smoothstep(-0.03, 0.01, mus); float mu = max(dot(Nb, V), 0.0);
   float ls = min(2.0 * mu0 / max(mu0 + mu, 1e-4), 1.35);
   float shade = mix(mu0, ls * smoothstep(0.0, 0.04, mu0), uLS);
@@ -271,6 +297,36 @@ function makeDetailTexture(craters = true) { // tileable value noise (+ craters 
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 
+// The slopes of a tileable piece of ground (R, G: east and north, ±1 over the byte; B: its height, for the shading of
+// hollows): low swells, and craters with raised rims whose depth goes with their width, so the ground looks the same
+// kind of ground at whatever size the tile is laid. craters: how many; fresh: how deep the deepest are (1: the Moon's).
+function makeSlopeTexture(craters, fresh, seed) {
+  const N = 512, rnd = mulberry32(seed), h = new Float32Array(N * N);
+  for (const [S, amp] of [[3, 0.016], [6, 0.008], [12, 0.004], [24, 0.0018], [48, 0.0007]]) {
+    const L = new Float32Array(S * S); for (let i = 0; i < S * S; i++) L[i] = rnd() * 2 - 1;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx_ = x / N * S, fy = y / N * S, x0 = Math.floor(fx_), y0 = Math.floor(fy), tx = fx_ - x0, ty = fy - y0;
+      const sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10), sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
+      const a = L[(y0 % S) * S + (x0 % S)], b = L[(y0 % S) * S + ((x0 + 1) % S)], c = L[((y0 + 1) % S) * S + (x0 % S)], d = L[((y0 + 1) % S) * S + ((x0 + 1) % S)];
+      h[y * N + x] += amp * ((a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy);
+    }
+  }
+  for (let k = 0; k < craters; k++) { // many small, few large; old ones shallow and soft, a few fresh and sharp
+    const r = 2.5 + 52 * Math.pow(rnd(), 4), cx = rnd() * N, cy = rnd() * N, age = rnd(), dep = (0.05 + 0.33 * age * age) * fresh * r / N, rim = 0.22 * dep, R2 = Math.ceil(r * 2);
+    for (let dy = -R2; dy <= R2; dy++) for (let dx = -R2; dx <= R2; dx++) {
+      const d = Math.hypot(dx, dy) / r; if (d > 2) continue;
+      const prof = d < 1 ? -dep * (1 - d * d) + rim * d * d * d * d : rim * Math.pow((2 - d), 2) * (2 - d);
+      h[(((Math.round(cy + dy) % N) + N) % N) * N + ((Math.round(cx + dx) % N) + N) % N] += prof;
+    }
+  }
+  const px = new Uint8Array(N * N * 4), at = (x, y) => h[((y + N) % N) * N + (x + N) % N];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = 4 * (y * N + x), sx = (at(x + 1, y) - at(x - 1, y)) * N / 2, sy = (at(x, y + 1) - at(x, y - 1)) * N / 2;
+    px[i] = clamp(Math.round(127.5 + 127.5 * sx), 0, 255); px[i + 1] = clamp(Math.round(127.5 + 127.5 * sy), 0, 255); px[i + 2] = clamp(Math.round(127.5 + h[y * N + x] * 3000), 0, 255); px[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 16; t.needsUpdate = true; return t;
+}
+
 function initScene() {
   const canvas = $('#gl');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance', alpha: false });
@@ -317,6 +373,7 @@ function initScene() {
   R.envRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType }); R.envCam = new THREE.CubeCamera(0.5, 50, R.envRT); R.envScene.add(R.envCam);
   R.pmrem = new THREE.PMREMGenerator(renderer); R.envN = 0; R.envPM = null;
   R.loader = new THREE.TextureLoader();
+  R.slopeTex = makeSlopeTexture(170, 1, 11); R.slopeTexMars = makeSlopeTexture(40, 0.6, 23);
   R.detailTex = makeDetailTexture(); R.detailTexEarth = makeDetailTexture(false); // (Earth's ground without the craters, which from a few kilometres up read as cloud shadows)
   buildStars();
   buildBodies();
@@ -423,7 +480,7 @@ function bodyMaterial(name) {
     // earth_aux: R the sea, G and B the slopes east and north (128 + slope·1000), drawn 5× steeper
     const m = new THREE.ShaderMaterial({ vertexShader: GLSL_V, fragmentShader: GLSL_EARTH_F, uniforms: { tDay: { value: loadTex('earth_day.jpg') }, tNight: { value: loadTex('earth_night.jpg', false, true) },
       tClouds: { value: loadTex('earth_clouds.jpg', false, true) }, tAux: { value: loadTex('earth_aux.jpg', false) }, uSlopeK: { value: 1000 }, uRelief: { value: 5 }, uReliefNear: { value: new THREE.Vector2(20, 120) }, uPole: { value: new THREE.Vector3(0, 0, 1) },
-      uSunDir: sunU, uLights: { value: 1 }, uFill: { value: new THREE.Vector3(0, 0, 0) }, tDetail: { value: R.detailTexEarth }, uDetailAmp: { value: 0.5 }, uDetailRep: { value: new THREE.Vector2(512, 256) },
+      uSunDir: sunU, uLights: { value: 1 }, uFill: { value: new THREE.Vector3(0, 0, 0) }, tDetail: { value: R.detailTexEarth }, uDetailAmp: { value: 0.5 }, uBump: { value: 0 }, uDetailRep: { value: new THREE.Vector2(512, 256) },
       ...capUniforms(), ...atmosUniforms('earth') } });
     const big = f => [{ file: f, near: 25, far: 60, big: true }];
     texLOD('earth', m.uniforms.tDay, big('earth_day_8k.jpg'), true, false); texLOD('earth', m.uniforms.tClouds, big('earth_clouds_8k.jpg'), false, true); texLOD('earth', m.uniforms.tNight, big('earth_night_8k.jpg'), false, true);
@@ -442,7 +499,7 @@ function bodyMaterial(name) {
     map: { value: maps[name] ? loadTex(maps[name]) : null }, uHasMap: { value: maps[name] ? 1 : 0 }, uSunDir: sunU, uAmb: { value: amb }, uLS: { value: ls },
     uTint: { value: plain ? new THREE.Color(plain).convertSRGBToLinear() : new THREE.Vector3(...tint) }, uFogColor: { value: new THREE.Color(0, 0, 0) }, uFogK: { value: 0 }, uFill: { value: new THREE.Vector3(0, 0, 0) },
     tAux: { value: null }, uHasAux: { value: 0 }, uSlopeK: { value: 400 }, uRelief: { value: aux ? aux[1] : 0 }, uReliefNear: { value: new THREE.Vector2(8, 40) }, uPole: { value: new THREE.Vector3(0, 0, 1) },
-    tDetail: { value: R.detailTex }, uDetailAmp: { value: ({ moon: 0.35, mars: 0.45, mercury: 0.8 })[name] || 0 }, uDetailRep: { value: new THREE.Vector2(512, 256) }, ...capUniforms(),
+    tDetail: { value: R.detailTex }, uDetailAmp: { value: ({ moon: 0.35, mars: 0.45, mercury: 0.8 })[name] || 0 }, uDetailRep: { value: new THREE.Vector2(512, 256) }, uBump: { value: ({ moon: 1, mars: 1.15 })[name] || 0 }, tSlope: { value: name === 'mars' ? R.slopeTexMars : R.slopeTex }, uSiteV: { value: new THREE.Vector3() }, uSiteEV: { value: new THREE.Vector3(1, 0, 0) }, uSiteNV: { value: new THREE.Vector3(0, 1, 0) }, uProjInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uSiteOn: { value: 0 }, ...capUniforms(),
     ...(name === 'mars' ? atmosUniforms('mars', true) : {}) } });
   if (aux) {
     texLOD(name, m.uniforms.map, [{ file: name + '_4k.jpg', near: 100, far: 400 }, { file: name + '_8k.jpg', near: 25, far: 60, big: true }], true, false);
