@@ -395,7 +395,7 @@ function buildSC(model, parts, flags = {}) {
     case 'tianwen': { const r = twAssembly(P, flags); inner = r.inner; mounts.push(...r.mounts); break; } // app/37_tianwen.js
     case 'msr': { // the sample-return concept, in the style of China's Tianwen-3: it borrows the parts drawn for Tianwen-1 and
       // Chang'e 5 (app/37_tianwen.js, app/38_change5.js): the hexagonal orbiter, the entry capsule, and Chang'e 5's returner
-      // as the capsule that brings the samples down to Earth. The lander and its ascent vehicle are generic.
+      // as the capsule that brings the samples down to Earth, and its lander and ascender for the landing and the climb back to orbit.
       if (has('cruise')) { const r = twAssembly(new Set(['cruise']), flags); inner = r.inner; mounts.push(...r.mounts); }
       else if (has('orbiter') || has('service')) { // the Earth-return orbiter, the returner on its deck until it is let go
         const o = twOrbiter(flags); inner = new THREE.Group(); inner.add(o); mounts.push(...o.userData.mounts);
@@ -403,11 +403,8 @@ function buildSC(model, parts, flags = {}) {
         inner.userData.len = TWO.H; if (o.userData.animate) inner.userData.animate = o.userData.animate;
       }
       else if (has('aeroshell')) { inner = new THREE.Group(); if (flags.hs !== false) inner.add(twHeatShield()); inner.add(twBackshell(0)); inner.userData.chuteY = TWC.top; inner.userData.capsuleR = TWC.R; inner.userData.dgb = true; inner.userData.len = TWC.top; }
-      else if (has('lander')) { // the lander with the ascent vehicle standing on it
-        inner = sampleLander(false, '#d4d6da'); inner.userData.footY = -1.2; if (!flags.landed) mounts.push({ y: -0.7, r: 0.35, tag: 'LDR' });
-        const mv = new THREE.Group(); mv.add(cyl(0.28, 0.28, 2.8, mat('#ecebe6'))); const nc = cyl(0.28, 0.02, 0.6, mat('#ecebe6')); nc.position.y = 2.8; mv.add(nc); mv.position.y = 0.95; inner.add(mv);
-      }
-      else if (has('mav')) { inner = new THREE.Group(); const r1 = cyl(0.28, 0.28, 2.8, mat('#ecebe6')); inner.add(r1); const nc = cyl(0.28, 0.02, 0.6, mat('#ecebe6')); nc.position.y = 2.8; inner.add(nc); const b = bell(0.35, 0.22); b.position.y = -0.35; inner.add(b); inner.userData.len = 3.4; mounts.push({ y: -0.35, r: 0.22, tag: 'MAV' }); }
+      else if (has('lander')) { const r = ce5Assembly(new Set(['lander']), flags); inner = r.inner; mounts.push(...r.mounts); } // Chang'e 5's lander, its ascender standing on it
+      else if (has('mav')) { const r = ce5Assembly(new Set(['ascent']), flags); inner = r.inner; mounts.push(...r.mounts.map(m => ({ ...m, tag: 'MAV' }))); } // the ascender as the Mars ascent vehicle
       else if (has('os')) { inner = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat('#e0e0e0', 'metal')); inner.userData.len = 0.3; }
       else { inner = ce5Returner(); inner.userData.capsuleR = 0.63; } // the Earth entry capsule by itself
       break;
