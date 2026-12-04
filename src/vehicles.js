@@ -72,7 +72,7 @@ const LAUNCHERS = {
       { id: 'Core', name: 'Core stage (4 × RS-25)', prop: 'hydrolox', engine: 'RS-25', n: 4, thrustSL: 4 * 1860e3, thrustVac: 4 * 2280e3, ispSL: 366, ispVac: 452, dry: 85000, propMass: 980000, maxG: 3.5, minThr: 0.67,
         geom: [[4.5, 4.6, 4.2, C.white], [60.1, 4.2, 4.2, C.orange], [8.3, 4.2, 2.55, C.white]], eng: { n: 4, len: 4.3, r: 1.2, layout: 'square', spread: 2.0 }, look: 'slsCore' },
       { id: 'ICPS', name: 'Interim Cryogenic Propulsion Stage', prop: 'hydrolox', engine: 'RL10B-2', n: 1, thrustSL: 60e3, thrustVac: 110.1e3, ispSL: 300, ispVac: 465.5, dry: 3490, propMass: 27220, restart: true,
-        geom: [[13.7, 2.55, 2.55, C.white], [1.5, 2.55, 2.05, C.white]], eng: { n: 1, len: 2.4, r: 1.1, layout: 'single' } },
+        geom: [[13.7, 2.55, 2.55, C.white], [1.5, 2.55, 2.05, C.white]], eng: { n: 1, len: 2.4, r: 1.1, layout: 'single' }, look: 'icps' }, // look: app/3e_uppers.js
     ],
     jettison: [{ name: 'Launch Abort System', mass: 7700, time: 195, part: 'LES' }, { name: 'Service module fairings', mass: 1350, time: 190, part: 'SAJ' }],
     payloadFairing: null, ascent: { hp: 185, ha: 2300, vert: 10, kickGuess: 1.2 },
@@ -87,7 +87,7 @@ const LAUNCHERS = {
       { id: 'Core', name: 'Core stage (2 × YF-77)', prop: 'hydrolox', engine: 'YF-77', n: 2, thrustSL: 2 * 510e3, thrustVac: 2 * 700e3, ispSL: 310, ispVac: 430, dry: 21600, propMass: 158500,
         geom: [[33.2, 2.5, 2.5, C.white, { flag: 'cn' }]], eng: { n: 2, len: 2.8, r: 0.9, layout: 'pair', spread: 1.1 }, look: 'lm5Core' },
       { id: 'Stage 2', name: 'Second stage (2 × YF-75D)', prop: 'hydrolox', engine: 'YF-75D', n: 2, thrustSL: 2 * 50e3, thrustVac: 2 * 88.36e3, ispSL: 300, ispVac: 442.6, dry: 3400, propMass: 26100, restart: true,
-        geom: [[11.5, 2.5, 2.5, C.white]], eng: { n: 2, len: 1.6, r: 0.55, layout: 'pair', spread: 0.8 } },
+        geom: [[11.5, 2.5, 2.5, C.white]], eng: { n: 2, len: 1.6, r: 0.55, layout: 'pair', spread: 0.8 }, look: 'lm5Upper' }, // look: app/3e_uppers.js
     ],
     jettison: [{ name: 'Payload fairing', mass: 3000, alt: 115, part: 'fairing' }],
     payloadFairing: { len: 12.5, r: 2.6, color: C.white }, ascent: { hp: 200, ha: 200, vert: 12, kickGuess: 1.6 },
@@ -134,7 +134,7 @@ const LAUNCHERS = {
       { id: 'Center core', name: 'Center core (9 × Merlin 1D)', prop: 'kerolox', engine: 'Merlin 1D', n: 9, thrustSL: 9 * 845e3, thrustVac: 9 * 914e3, ispSL: 282, ispVac: 311, dry: 25000, propMass: 411000, thrWithBoosters: 0.55, maxG: 4.5, minThr: 0.4,
         geom: [[37.0, 1.83, 1.83, C.white], [4.2, 1.83, 1.83, C.black]], eng: { n: 9, len: 1.4, r: 0.45, layout: 'octaweb', spread: 1.25 }, look: 'falconCentre' },
       { id: 'Stage 2', name: 'Second stage (Merlin Vacuum)', prop: 'kerolox', engine: 'MVac', n: 1, thrustSL: 600e3, thrustVac: 981e3, ispSL: 200, ispVac: 348, dry: 4000, propMass: 107500, restart: true,
-        geom: [[12.6, 1.83, 1.83, C.white]], eng: { n: 1, len: 3.0, r: 1.5, layout: 'single' } },
+        geom: [[12.6, 1.83, 1.83, C.white]], eng: { n: 1, len: 3.0, r: 1.5, layout: 'single' }, look: 'falconUpper' }, // look: app/3e_uppers.js
     ],
     jettison: [{ name: 'Payload fairing', mass: 1900, alt: 110, part: 'fairing' }],
     payloadFairing: { len: 13.1, r: 2.6, color: C.white }, ascent: { hp: 185, ha: 185, vert: 10, kickGuess: 2.0 },

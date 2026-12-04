@@ -412,13 +412,24 @@ function buildSC(model, parts, flags = {}) {
     case 'starshipPayload': {
       inner = starshipShip(flags.landed, flags.landed || flags.powered); mounts.push({ y: inner.userData.engineY, r: 3.6, tag: 'upper' }); break;
     }
-    case 'capsuleHab': {
-      const cap = () => { const c = new THREE.Group(); c.add(cyl(1.85, 0.75, 2.6, mat('#ecebe6'))); const hs = cyl(1.86, 1.85, 0.2, mat('#3b2a1a', 'dark')); hs.position.y = -0.2; c.add(hs); c.userData.len = 2.6; return c; };
-      if (has('orbiter')) { const sm = new THREE.Group(); sm.add(cyl(1.8, 1.8, 2.2, mat('#dcdcdc', 'metal'))); for (const s of [-1, 1]) { const w = solarWing(5.0, 1.8, 3); w.position.set(s * 1.8, 1.0, 0); if (s < 0) w.rotation.y = Math.PI; sm.add(w); } const bl = bell(1.0, 0.45); bl.position.y = -1.0; sm.add(bl); sm.userData.len = 2.2; sm.userData.engineY = -1.0; sm.userData.engineR = 0.45;
-        const hab = cyl(2.1, 2.1, 4.2, mat('#f1efe8', 'fabric'), 32); hab.userData.len = 4.2;
-        inner = stackParts([{ g: sm, len: 2.2, mount: 'PROP' }, { g: hab, len: 4.2 }, { g: cap(), len: 2.6 }]); mounts.push(...inner.userData.mounts); }
-      else if (has('capsule')) { inner = cap(); inner.userData.chuteY = 2.6; inner.userData.capsuleR = 1.85; }
-      else if (has('service')) { inner = cyl(2.1, 2.1, 4.2, mat('#f1efe8', 'fabric'), 32); }
+    case 'capsuleHab': { // the Inspiration Mars concept: a capsule on an inflatable habitat on a service module (shapes are generic)
+      const cap = () => { const c = orionCM(false); c.scale.setScalar(1.85 / 2.51); c.userData.len = 2.6; return c; }; // a capsule of the same family, 3.7 m across
+      const habitat = () => {
+        const h = new THREE.Group(), fab = mat('#efede6', 'fabric'), strap = mat('#b9b6aa', 'fabric'), pts = [];
+        for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push([1.2 + 0.9 * Math.sin(a), 0.5 * (1 - Math.cos(a))]); } // rounded shoulders between the rigid ends and the inflated wall
+        for (let i = 8; i >= 0; i--) { const a = i / 8 * Math.PI / 2; pts.push([1.2 + 0.9 * Math.sin(a), 4.2 - 0.5 * (1 - Math.cos(a))]); }
+        h.add(lathe(pts, fab, 40));
+        for (const y of [0, 4.08]) { const e = cyl(1.22, 1.22, 0.12, mat('#c4c8cc', 'metal'), 32); e.position.y = y; h.add(e); }
+        for (let k = 0; k < 6; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(2.11, 0.035, 6, 48), strap); r.rotation.x = Math.PI / 2; r.position.y = 0.6 + k * 0.6; h.add(r); } // the restraint layer's hoops
+        for (let k = 0; k < 12; k++) { const a = k * TAU / 12, b = box(0.06, 3.1, 0.05, strap); b.position.set(Math.cos(a) * 2.12, 0.55, Math.sin(a) * 2.12); b.rotation.y = -a + Math.PI / 2; h.add(b); } // and its long straps
+        for (const a of [0.5, 2.6]) { const w = cyl(0.16, 0.16, 0.05, mat('#06080b', 'glass'), 18); w.rotation.z = Math.PI / 2; w.position.set(Math.cos(a) * 2.11, 2.5, Math.sin(a) * 2.11); w.rotation.y = -a; h.add(w); }
+        h.userData.len = 4.2; return h;
+      };
+      if (has('orbiter') || has('cruise')) { const sm = new THREE.Group(); sm.add(cyl(1.8, 1.8, 2.2, orionESMMat(), 40, true)); const aft = new THREE.Mesh(new THREE.CircleGeometry(1.78, 40), mat('#8d7440', 'foil')); aft.rotation.x = Math.PI / 2; sm.add(aft); const top = new THREE.Mesh(new THREE.CircleGeometry(1.78, 40), mat('#c4c8cc', 'metal')); top.rotation.x = -Math.PI / 2; top.position.y = 2.2; sm.add(top);
+        for (const s of [-1, 1]) { const w = solarWing(5.0, 1.8, 3); w.position.set(s * 1.8, 1.0, 0); if (s < 0) w.rotation.y = Math.PI; sm.add(w); } const bl = bell(1.0, 0.45); bl.position.y = -1.0; sm.add(bl); sm.userData.len = 2.2; sm.userData.engineY = -1.0; sm.userData.engineR = 0.45;
+        inner = stackParts([{ g: sm, len: 2.2, mount: 'PROP' }, { g: habitat(), len: 4.2 }, { g: cap(), len: 2.6 }]); mounts.push(...inner.userData.mounts); }
+      else if (has('service')) inner = habitat();
+      else { inner = cap(); inner.userData.chuteY = 2.6; inner.userData.capsuleR = 1.85; } // the capsule by itself, for entry and landing
       break;
     }
     case 'chandrayaan': {
@@ -481,7 +492,7 @@ function buildLaunchStack(lkey, scModel, c) {
   const core = L.stages.map((s, i) => ({ s, i })).filter(o => !o.s.parallel && o.i >= (c.stFrom || 0));
   let y = 0, firstCoreY = null, rCore = 1;
   for (const { s, i } of core) {
-    const st = buildStage(s, { ist: c.ist }); st.group.position.y = y; g.add(st.group);
+    const st = buildStage(s, { ist: c.ist, stacked: true }); st.group.position.y = y; g.add(st.group);
     mounts.push({ y: y - st.engLen, r: Math.max(s.geom[0][1] * 0.75, s.eng ? s.eng.r * 1.2 : 1), tag: 'stage:' + s.id, prop: s.prop, idx: i });
     if (firstCoreY == null) { firstCoreY = y; rCore = s.geom[0][1]; }
     y += st.len;
