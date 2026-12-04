@@ -49,7 +49,10 @@ let VSHIFT = 0;
 function applyViewShift() {
   const W = R.width, H = R.height, b = screenBand(), d = Math.round(H / 2 - (b.top + b.bot) / 2);
   if (Math.abs(d) < 4) { if (VSHIFT) { R.camera.clearViewOffset(); VSHIFT = 0; } return; }
-  if (d !== VSHIFT) { R.camera.setViewOffset(W, H, 0, d, W, H); VSHIFT = d; }
+  if (d !== VSHIFT) { // (eased, a few pixels a frame, so the picture does not jump when a card or a caption comes or goes)
+    const step = STATE.filming || !STATE.playing || !VSHIFT ? d - VSHIFT : clamp(d - VSHIFT, -5, 5);
+    VSHIFT += step; R.camera.setViewOffset(W, H, 0, VSHIFT, W, H);
+  }
 }
 function frameRect() {
   const W = R.width, Hh = R.height, A = CAM.aspect;
@@ -122,8 +125,9 @@ function screenBand() {
     for (const sel of ['#bottom', '#minimap', '#left', '#right']) { const r = rectOf(sel); if (r) bot = Math.min(bot, r.top); } // (the panels only on a tall screen, where they sit under the view)
     { const cap = $('#caption'); if (cap && !cap.classList.contains('fade')) { const r = rectOf('#caption'); if (r && r.top > top + 0.4 * (bot - top)) bot = Math.min(bot, r.top - 6); } } // the event caption, so the craft is framed above it
     const key = W + 'x' + H; card = rectOf('#countdown');
+    const flown = MV.md && STATE.t > MV.md.M.t0 + 45; // (once the vehicle has left the pad's shot the card's place is free again)
     if (card) { BAND.card = { top: card.top, bottom: card.bottom }; BAND.cardKey = key; }
-    else card = BAND.cardKey === key ? BAND.card : H <= 520 ? null : W <= 860 ? { top: 96, bottom: 270 } : { top: 0.6 * H - 78, bottom: 0.6 * H + 78 }; // (on short screens the card sits at the side)
+    else if (!flown) card = BAND.cardKey === key ? BAND.card : H <= 520 ? null : W <= 860 ? { top: 96, bottom: 270 } : { top: 0.6 * H - 78, bottom: 0.6 * H + 78 }; // (on short screens the card sits at the side)
   }
   let t2 = top, b2 = bot;
   if (card) { if (card.top + card.bottom < top + bot) t2 = Math.max(top, card.bottom); else b2 = Math.min(bot, card.top); }
@@ -186,6 +190,9 @@ function poseFor(mode, prm, P, t) {
   if (mode === 'chase') {
     if (c && c.s) { const rr = c.rD || c.s.r, vv0 = c.vD || c.s.v; const up = vunit(rr); let vh = vsub(vv0, vscale(up, vdot(vv0, up))); if (vnorm(vh) < 1e-6) vh = vperp(up); e1 = vunit(vh); e3 = up; e2 = vcross(e3, e1); }
     else if (CAM.target.startsWith('body:')) { const name = CAM.target.slice(5); const pole = name === 'sun' ? [0, 0, 1] : bodyPoleEcl(name, t); e3 = pole; e1 = vperp(pole); e2 = vcross(e3, e1); }
+  }
+  if (mode === 'sunside') { // round the target with the Sun as the reference: azimuth from the Sun's direction, elevation from the ecliptic
+    const sd = vunit(vscale(P, -1)); let n = vsub([0, 0, 1], vscale(sd, sd[2])); if (vnorm(n) < 1e-6) n = vperp(sd); e1 = sd; e3 = vunit(n); e2 = vcross(e3, e1);
   }
   const ce = Math.cos(prm.el), se = Math.sin(prm.el), ca = Math.cos(prm.az), sa = Math.sin(prm.az);
   const A = (mode === 'chase' && prm.aim) || [0, 0, 0]; // the point the camera looks at, relative to P (e.g. halfway up a standing rocket)
@@ -259,7 +266,12 @@ function directorShot(c, t) {
   let look = null;
   if (body !== 'sun') { const vr = vdot(vunit(c.rD), c.vD); if (vr < 0 || alt < 3 * R0) look = body; }
   if (!look) look = nextDestination(md, t, body) || (body !== 'sun' ? body : 'earth');
-  return { key: 'coast-' + look, mode: 'lookat', look: 'body:' + look, az: 7 * DEG, el: 4 * DEG, dist: Math.max(L * 4, 0.025), lens: 50, drift: 0.006, label: 'Coasting toward ' + BODIES[look].name };
+  // Far out, where that body is small (under a degree and a half across), there is nothing to put behind the craft: it is shown
+  // by itself, in the middle, from the side the Sun lights (Webb from past its sunshield's edge, where the mirror is)
+  const PL = targetPos('body:' + look, t), dL = PL && c.P ? vnorm(vsub(PL, c.P)) : 0;
+  if (dL > 0 && (look === 'sun' || surfaceRadius(look) / dL < 0.013)) return { key: 'cruise', mode: 'sunside', az: (md.cfg.spacecraft === 'jwst' ? 142 : 52) * DEG, el: (md.cfg.spacecraft === 'jwst' ? 26 : 16) * DEG, dist: Math.max(L * 3.6, 0.02), lens: 35, drift: 0.004, label: 'Cruise' };
+  // (the craft a little off the line to the body, and small enough to stay between the side panels)
+  return { key: 'coast-' + look, mode: 'lookat', look: 'body:' + look, az: 4.5 * DEG, el: 2.5 * DEG, dist: Math.max(L * 5.5, 0.025), lens: 50, drift: 0.006, label: 'Coasting toward ' + BODIES[look].name };
 }
 // Space Shuttle: proximity operations seen from the station, the docked stack, the deploy, the glide to the runway
 // the ground at the launch site in twilight or darkness (the Sun more than 2° below the horizon) while the vehicle, high up, is
