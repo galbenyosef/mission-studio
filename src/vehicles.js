@@ -98,14 +98,14 @@ const LAUNCHERS = {
     stages: [
       { id: 'SRB', name: '4 × AJ-60A solid boosters', prop: 'solid', engine: 'AJ-60A', n: 4, thrustSL: 4 * 1170e3, thrustVac: 4 * 1330e3, ispSL: 245, ispVac: 279, dry: 4 * 4100, propMass: 4 * 42630, parallel: true,
         curve: [[0, 1.15], [30, 1.05], [70, 0.95], [85, 0.6], [95, 0.05]], booster: { count: 4, offset: 2.75 },
-        geom: [[17.0, 0.79, 0.79, C.white], [3.0, 0.79, 0.15, C.white]], eng: { n: 1, len: 1.6, r: 0.75, layout: 'single' } },
+        geom: [[17.0, 0.79, 0.79, C.white], [3.0, 0.79, 0.15, C.white]], eng: { n: 1, len: 1.6, r: 0.75, layout: 'single' }, look: 'atlasVSRB' }, // look: drawn by hand (app/3d_atlasv.js)
       { id: 'CCB', name: 'Common Core Booster (RD-180)', prop: 'kerolox', engine: 'RD-180', n: 1, thrustSL: 3827e3, thrustVac: 4152e3, ispSL: 311.3, ispVac: 337.8, dry: 21054, propMass: 284089, maxG: 4.8, minThr: 0.47,
-        geom: [[32.5, 1.905, 1.905, '#d9864e']], eng: { n: 2, len: 3.6, r: 0.75, layout: 'pair', spread: 0.8 } },
+        geom: [[32.5, 1.905, 1.905, '#d9864e']], eng: { n: 2, len: 3.6, r: 0.75, layout: 'pair', spread: 0.8 }, look: 'atlasVCore' },
       { id: 'Centaur', name: 'Centaur III (single RL10C-1)', prop: 'hydrolox', engine: 'RL10C-1', n: 1, thrustSL: 50e3, thrustVac: 101.8e3, ispSL: 300, ispVac: 449.7, dry: 2316, propMass: 20830, restart: true,
-        geom: [[12.7, 1.525, 1.525, C.silver]], eng: { n: 1, len: 2.3, r: 0.75, layout: 'single' } },
+        geom: [[12.7, 1.525, 1.525, C.silver]], eng: { n: 1, len: 2.3, r: 0.75, layout: 'single' }, look: 'atlasVCentaur' },
     ],
     jettison: [{ name: '5-m payload fairing', mass: 4000, alt: 120, part: 'fairing' }],
-    payloadFairing: { len: 20.7, r: 2.7, color: C.white, encloseUpper: true }, ascent: { hp: 185, ha: 185, vert: 10, kickGuess: 2.5 },
+    payloadFairing: { len: 20.7, r: 2.7, color: C.white, encloseUpper: true, look: 'atlasV5m' }, ascent: { hp: 185, ha: 185, vert: 10, kickGuess: 2.5 },
   },
   atlasAgena: {
     // As Mariner 4 flew it: the Atlas 19.8 m from its base to the Agena adapter and 3.05 m across, the booster section a

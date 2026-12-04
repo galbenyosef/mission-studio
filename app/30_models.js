@@ -456,7 +456,8 @@ function buildLaunchStack(lkey, scModel, c) {
   const PF = L.payloadFairing;
   if (PF && c.fairing) {
     const yF = PF.encloseUpper && core.length >= 2 ? y - core[core.length - 1].s.geom.reduce((a, gg) => a + gg[0], 0) - 0.5 : y;
-    const f0 = ogive(PF.r, PF.len, mat(PF.color), PF.cyl ?? 0.45), f = PF.detail ? detailPart(PF.detail, 'fairing', f0) : f0; f.position.y = yF; g.add(f); y = yF + PF.len;
+    const f0 = ogive(PF.r, PF.len, mat(PF.color), PF.cyl ?? 0.45); if (PF.look && FAIRING_LOOK[PF.look]) FAIRING_LOOK[PF.look](f0, PF);
+    const f = PF.detail ? detailPart(PF.detail, 'fairing', f0) : f0; f.position.y = yF; g.add(f); y = yF + PF.len;
   } else if (lkey !== 'starship') {
     const st = buildStowed(scModel, topR, { les: c.les, saj: c.saj }); st.position.y = y; g.add(st); y += st.userData.len;
   }
